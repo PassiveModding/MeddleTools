@@ -4,6 +4,7 @@ from os import path
 from .node_setup import node_configs
 from .node_setup import grass_setup
 from . import blend_import
+from . import import_speed
 from . import lighting
 from . import preferences
 from . import utils
@@ -304,7 +305,8 @@ class ModelImport(bpy.types.Operator):
         original_objects = set(bpy.data.objects)
 
         # Import the GLTF file
-        bpy.ops.import_scene.gltf(filepath=filepath, **gltf_import_kwargs)
+        with import_speed.shared_temp_object():
+            bpy.ops.import_scene.gltf(filepath=filepath, **gltf_import_kwargs)
 
         # Update progress to chunk_mid (import complete)
         if progress_started and wm:
