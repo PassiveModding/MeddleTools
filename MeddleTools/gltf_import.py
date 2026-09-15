@@ -357,26 +357,22 @@ class ModelImport(bpy.types.Operator):
         # Calculate granular progress increment for each mesh
         # Progress goes from chunk_mid to chunk_end over all meshes
 
-        material_slot_map = {}
+        imported_materials = {}
         for mesh in imported_meshes:
-            if mesh is None:
-                continue
-
             for slot in mesh.material_slots:
                 if slot.material is not None:
-                    if slot.material not in material_slot_map:
-                        material_slot_map[slot.material] = []
-                    material_slot_map[slot.material].append(slot)
+                    imported_materials[slot.material] = None
 
-        material_count = len(material_slot_map)
+        material_count = len(imported_materials)
 
-        for material, slots in material_slot_map.items():
+        for index, material in enumerate(imported_materials):
             try:
-                node_configs.map_mesh(material, slots, cache_dir)
+                # the importer makes fresh materials, so every user of one belongs to this import
+                node_configs.map_mesh(material, None, cache_dir)
 
                 # Update progress granularly between chunk_mid and chunk_end
                 if progress_started and wm and material_count > 0:
-                    progress_fraction = (list(material_slot_map.keys()).index(material) + 1) / material_count
+                    progress_fraction = (index + 1) / material_count
                     current_progress = chunk_mid + (chunk_end - chunk_mid) * progress_fraction
                     try:
                         wm.progress_update(current_progress)
