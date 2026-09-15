@@ -383,14 +383,18 @@ class ModelImport(bpy.types.Operator):
 
         # Process imported lights
         imported_lights = [obj for obj in newly_imported if obj.name.startswith("Light")]
+        replaced_lights = []
         for light in imported_lights:
             if light is None:
                 continue
 
             try:
-                lighting.setupLight(light)
+                lighting.setupLight(light, replaced_lights)
             except Exception as e:
                 print(f"Error setting up light {light.name}: {e}")
+
+        if replaced_lights:
+            bpy.data.batch_remove(replaced_lights)
 
         # Process imported grass blade point clouds
         for grass_obj in newly_imported:
