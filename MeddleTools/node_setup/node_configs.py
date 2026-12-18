@@ -335,7 +335,7 @@ def apply_custom_properties(material: bpy.types.Material, custom_props: dict):
 
 @profile_function
 def apply_material(
-    material: bpy.types.Material, slots: List[bpy.types.MaterialSlot]
+    material: bpy.types.Material, slots: Union[List[bpy.types.MaterialSlot], None]
 ) -> Union[bpy.types.Material, None]:
     if material is None:
         return None
@@ -370,9 +370,13 @@ def apply_material(
         # template_copy.use_transparent_shadows = True
         apply_custom_properties(template_copy, copy_custom_properties(source_material))
 
-        for slot in slots:
-            if slot.material == source_material:
-                slot.material = template_copy
+        # remapping every user at once is far cheaper than assigning slot by slot
+        if slots is None:
+            source_material.user_remap(template_copy)
+        else:
+            for slot in slots:
+                if slot.material == source_material:
+                    slot.material = template_copy
 
         return template_copy
     except Exception as e:
@@ -381,7 +385,7 @@ def apply_material(
 
 
 @profile_function
-def map_mesh(material: bpy.types.Material, slots: List[bpy.types.MaterialSlot], cache_directory: str):
+def map_mesh(material: bpy.types.Material, slots: Union[List[bpy.types.MaterialSlot], None], cache_directory: str):
     material = apply_material(material, slots)
     if not material:
         return
