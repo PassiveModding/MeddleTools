@@ -43,7 +43,7 @@ def gltf_import_option_defs():
                 'This option attempts to combine co-located vertices where possible. '
                 'Currently cannot combine verts with different normals'
             ),
-            default=True,
+            default=False,
         ),
         'import_merge_material_slots': bpy.props.BoolProperty(
             name='Merge Material Slot when possible',
