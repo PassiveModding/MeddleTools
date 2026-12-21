@@ -6,6 +6,7 @@ from .node_setup import grass_setup
 from . import blend_import
 from . import import_speed
 from . import lighting
+from . import meddle_archive
 from . import preferences
 from . import utils
 
@@ -98,11 +99,11 @@ def setCollection(obj: bpy.types.Object, context: bpy.types.Context):
 class ModelImport(bpy.types.Operator):
     bl_idname = "meddle.import_gltf"
     bl_label = "Import Meddle Model"
-    bl_description = "Import GLTF/GLB files exported from Meddle, automatically applying shaders"
+    bl_description = "Import .meddle, GLTF or GLB files exported from Meddle, automatically applying shaders"
     bl_options = {'PRESET', 'UNDO', 'REGISTER'}
     files: bpy.props.CollectionProperty(name="File Path Collection", type=bpy.types.OperatorFileListElement, options={'SKIP_SAVE'})  # type: ignore
     directory: bpy.props.StringProperty(subtype='DIR_PATH', options={'SKIP_SAVE'})
-    filter_glob: bpy.props.StringProperty(default='*.gltf;*.glb', options={'HIDDEN'})
+    filter_glob: bpy.props.StringProperty(default='*.meddle;*.gltf;*.glb', options={'HIDDEN'})
 
     # The glTF import options (import_shading, bone_heuristic, ...) are defined
     # once in preferences.gltf_import_option_defs() and injected below the
@@ -177,7 +178,20 @@ class ModelImport(bpy.types.Operator):
         import_queue = []
         for file in self.files:
             filepath = path.join(self.directory, file.name)
-            import_queue.append(filepath)
+            if not meddle_archive.is_meddle_archive(filepath):
+                import_queue.append(filepath)
+                continue
+
+            try:
+                models = meddle_archive.extract_meddle_archive(filepath)
+            except Exception as e:
+                print(f"Error extracting {filepath}: {e}")
+                self.report({'WARNING'}, f"Failed to extract {file.name}: {e}")
+                continue
+
+            if not models:
+                self.report({'WARNING'}, f"No .gltf/.glb found in {file.name}")
+            import_queue.extend(models)
 
         if not import_queue:
             return {'CANCELLED'}
@@ -481,14 +495,14 @@ class ApplyToSelected(bpy.types.Operator):
 
 
 def menu_func_import(self, context):
-    self.layout.operator(ModelImport.bl_idname, text="Meddle Model (.gltf/.glb)", icon='IMPORT')
+    self.layout.operator(ModelImport.bl_idname, text="Meddle Model (.meddle/.gltf/.glb)", icon='IMPORT')
 
 
 class MEDDLE_FH_import_gltf(bpy.types.FileHandler):
     bl_idname = "MEDDLE_FH_import_gltf"
     bl_label = "Meddle Model"
     bl_import_operator = ModelImport.bl_idname
-    bl_file_extensions = ".gltf;.glb"
+    bl_file_extensions = ".meddle;.gltf;.glb"
 
     @classmethod
     def poll_drop(cls, context):
