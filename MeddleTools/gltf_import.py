@@ -4,6 +4,7 @@ from os import path
 from .node_setup import node_configs
 from .node_setup import grass_setup
 from . import blend_import
+from . import import_speed
 from . import lighting
 from . import preferences
 from . import utils
@@ -304,7 +305,8 @@ class ModelImport(bpy.types.Operator):
         original_objects = set(bpy.data.objects)
 
         # Import the GLTF file
-        bpy.ops.import_scene.gltf(filepath=filepath, **gltf_import_kwargs)
+        with import_speed.shared_temp_object():
+            bpy.ops.import_scene.gltf(filepath=filepath, **gltf_import_kwargs)
 
         # Update progress to chunk_mid (import complete)
         if progress_started and wm:
@@ -355,26 +357,22 @@ class ModelImport(bpy.types.Operator):
         # Calculate granular progress increment for each mesh
         # Progress goes from chunk_mid to chunk_end over all meshes
 
-        material_slot_map = {}
+        imported_materials = {}
         for mesh in imported_meshes:
-            if mesh is None:
-                continue
-
             for slot in mesh.material_slots:
                 if slot.material is not None:
-                    if slot.material not in material_slot_map:
-                        material_slot_map[slot.material] = []
-                    material_slot_map[slot.material].append(slot)
+                    imported_materials[slot.material] = None
 
-        material_count = len(material_slot_map)
+        material_count = len(imported_materials)
 
-        for material, slots in material_slot_map.items():
+        for index, material in enumerate(imported_materials):
             try:
-                node_configs.map_mesh(material, slots, cache_dir)
+                # the importer makes fresh materials, so every user of one belongs to this import
+                node_configs.map_mesh(material, None, cache_dir)
 
                 # Update progress granularly between chunk_mid and chunk_end
                 if progress_started and wm and material_count > 0:
-                    progress_fraction = (list(material_slot_map.keys()).index(material) + 1) / material_count
+                    progress_fraction = (index + 1) / material_count
                     current_progress = chunk_mid + (chunk_end - chunk_mid) * progress_fraction
                     try:
                         wm.progress_update(current_progress)
@@ -385,14 +383,18 @@ class ModelImport(bpy.types.Operator):
 
         # Process imported lights
         imported_lights = [obj for obj in newly_imported if obj.name.startswith("Light")]
+        replaced_lights = []
         for light in imported_lights:
             if light is None:
                 continue
 
             try:
-                lighting.setupLight(light)
+                lighting.setupLight(light, replaced_lights)
             except Exception as e:
                 print(f"Error setting up light {light.name}: {e}")
+
+        if replaced_lights:
+            bpy.data.batch_remove(replaced_lights)
 
         # Process imported grass blade point clouds
         for grass_obj in newly_imported:

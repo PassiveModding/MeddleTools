@@ -2,7 +2,15 @@ import bpy
 from .utils import helpers
 
 
-def setupLight(light: bpy.types.Object):
+def discard(light_data, replaced):
+    if replaced is None:
+        bpy.data.lights.remove(light_data)
+    else:
+        replaced.append(light_data)
+
+
+def setupLight(light: bpy.types.Object, replaced: list | None = None):
+    """replaced collects the superseded light data so the caller can remove it in one batch"""
     if light is None:
         return {'CANCELLED'}
 
@@ -22,7 +30,7 @@ def setupLight(light: bpy.types.Object):
             light.rotation_mode = 'QUATERNION'
             light.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)  # identity quaternion
 
-            bpy.data.lights.remove(lightData)  # remove old light data
+            discard(lightData, replaced)
             return
         if light["LightType"] == "AreaLight":
             newLight = bpy.data.lights.new(name=light.name, type='AREA')
@@ -36,8 +44,7 @@ def setupLight(light: bpy.types.Object):
 
             # parent new lightData to the object
             light.data = newLight
-            # remove old light
-            bpy.data.lights.remove(lightData)
+            discard(lightData, replaced)
             return
         if light["LightType"] == "PointLight":
             lightData.use_custom_distance = True
@@ -69,6 +76,5 @@ def setupLight(light: bpy.types.Object):
 
             # parent new lightData to the object
             light.data = newLight
-            # remove old light
-            bpy.data.lights.remove(lightData)
+            discard(lightData, replaced)
             return
