@@ -211,13 +211,6 @@ class MeddleSettings(bpy.types.PropertyGroup):
         name="Merge Distance", description="Distance threshold for merging vertices", default=0.001, min=0.0001, max=1.0
     )
 
-    animation_gltf_path: bpy.props.StringProperty(
-        name="Animation GLTF Path",
-        description="Path to the animation GLTF file to import",
-        default="",
-        subtype='FILE_PATH',
-    )
-
     bone_oversized_threshold: bpy.props.FloatProperty(
         name="Oversized Threshold",
         description="Bones longer than this multiple of the armature's median bone length are considered oversized",
