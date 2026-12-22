@@ -20,7 +20,9 @@ https://raw.githubusercontent.com/PassiveModding/MeddleTools/refs/heads/main/rep
 
 After installing the addon, you can find the Meddle Tools panel in the 3D Viewport under the `Meddle Tools` tab. You can display all panels by clicking the arrow icon on the right side of the viewport or pressing `N` on your keyboard.
 
-Simply click `Import .gltf/.glb` and navigate to the same folder you exported from meddle and select the `.gltf` or `.glb` file, you can select multiple files from the same folder if you need.
+Simply click `Import .meddle/.gltf/.glb` and navigate to the folder you exported from meddle, then select the `.gltf` or `.glb` file. You can select multiple files from the same folder if you need.
+
+If you exported with the `Zip output to .meddle file` option, select the `.meddle` file instead. It is unpacked into a folder next to it with the same name, keep that folder as the textures are loaded from it.
 
 [![Import Panel](Assets/panel.png)](Assets/panel.png)
 

@@ -23,7 +23,7 @@ class MeddleImportPanel(bpy.types.Panel):
         layout = self.layout
 
         row = layout.row()
-        row.operator(gltf_import.ModelImport.bl_idname, text='Import .gltf/.glb', icon='IMPORT')
+        row.operator(gltf_import.ModelImport.bl_idname, text='Import .meddle/.gltf/.glb', icon='IMPORT')
         row.operator(ModelImportHelpHover.bl_idname, text='', icon='QUESTION')
 
         if context.scene.meddle_settings.display_import_help:
@@ -33,14 +33,14 @@ class MeddleImportPanel(bpy.types.Panel):
         box = layout.box()
         col = box.column()
         col.label(text="Import and automatically apply shaders")
-        col.label(text="Navigate to your Meddle export folder")
-        col.label(text="and select the .gltf or .glb file(s)")
+        col.label(text="Select a .meddle file, or navigate to")
+        col.label(text="your export folder and select .gltf/.glb")
 
 
 class ModelImportHelpHover(bpy.types.Operator):
     bl_idname = "meddle.model_import_help_hover"
     bl_label = "Import Help"
-    bl_description = "Import and automatically apply shaders. Navigate to your Meddle export folder and select the .gltf or .glb file."
+    bl_description = "Import and automatically apply shaders. Select a .meddle file, or navigate to your Meddle export folder and select the .gltf or .glb file."
 
     def execute(self, context):
         # toggle the display of the import help
