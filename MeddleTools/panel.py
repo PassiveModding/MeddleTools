@@ -121,12 +121,10 @@ class MeddleUtilsPanel(bpy.types.Panel):
         row = col.row()
         row.operator(utils.InstanceMeshes.bl_idname, text='Instance Identical Meshes', icon='AUTOMERGE_ON')
 
-        # Animation & Rigging section
+        # Rigging section
         box = layout.box()
         col = box.column()
-        col.label(text="Animation & Rigging", icon='ARMATURE_DATA')
-        row = col.row()
-        row.operator(utils.ImportAnimationGLTF.bl_idname, text='Import Animation GLTF', icon='IMPORT')
+        col.label(text="Rigging", icon='ARMATURE_DATA')
         row = col.row()
         row.prop(props, 'bone_oversized_threshold', text='Oversized Threshold')
         row = col.row()

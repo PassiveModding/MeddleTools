@@ -125,6 +125,15 @@ def meddle_import_option_defs():
             description='Automatically remove bones from imported armatures that do not affect any vertices',
             default=False,
         ),
+        'auto_apply_game_pose': bpy.props.BoolProperty(
+            name='Apply Game Pose Scaling',
+            description=(
+                'Recompute the pose of bones where the game scales differently from glTF, such as tails '
+                'under a non-uniformly scaled bone, so the pose matches the game. Exact with the Blender and '
+                'Temperance bone directions, approximate with Fortune. Skipped for animated imports'
+            ),
+            default=True,
+        ),
         'auto_fix_oversized_bones': bpy.props.BoolProperty(
             name='Fix Oversized Bone Display',
             description=(
@@ -200,13 +209,6 @@ class MeddleSettings(bpy.types.PropertyGroup):
 
     merge_distance: bpy.props.FloatProperty(
         name="Merge Distance", description="Distance threshold for merging vertices", default=0.001, min=0.0001, max=1.0
-    )
-
-    animation_gltf_path: bpy.props.StringProperty(
-        name="Animation GLTF Path",
-        description="Path to the animation GLTF file to import",
-        default="",
-        subtype='FILE_PATH',
     )
 
     bone_oversized_threshold: bpy.props.FloatProperty(

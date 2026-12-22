@@ -130,6 +130,7 @@ class ModelImport(bpy.types.Operator):
                 body.prop(self, 'guess_original_bind_pose')
                 body.prop(self, 'disable_bone_shape')
                 body.prop(self, 'bone_shape_scale_factor')
+            body.prop(self, 'auto_apply_game_pose')
             body.prop(self, 'auto_fix_oversized_bones')
 
         header, body = layout.panel("MEDDLE_import_texture", default_closed=False)
@@ -329,9 +330,17 @@ class ModelImport(bpy.types.Operator):
             except Exception as e:
                 print(f"Error removing empty vertex groups: {e}")
 
-        if self.auto_clean_bone_hierarchy or self.auto_fix_oversized_bones:
-            imported_armatures = [obj for obj in newly_imported if obj.type == 'ARMATURE']
+        imported_armatures = [obj for obj in newly_imported if obj.type == 'ARMATURE']
 
+        if self.auto_apply_game_pose and imported_armatures:
+            try:
+                posed = utils.apply_game_pose(imported_armatures)
+                if posed:
+                    print(f"Applied game pose scaling to {posed} bone(s)")
+            except Exception as e:
+                print(f"Error applying game pose: {e}")
+
+        if self.auto_clean_bone_hierarchy or self.auto_fix_oversized_bones:
             if self.auto_clean_bone_hierarchy and imported_armatures:
                 try:
                     removed = utils.clean_bone_hierarchy(imported_armatures, context)
