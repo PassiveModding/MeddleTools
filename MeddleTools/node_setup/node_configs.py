@@ -1,6 +1,8 @@
 import os
 import bpy
 import os.path as path
+import hashlib
+import json
 import re
 import logging
 import time
@@ -335,7 +337,9 @@ def apply_custom_properties(material: bpy.types.Material, custom_props: dict):
 
 @profile_function
 def apply_material(
-    material: bpy.types.Material, slots: Union[List[bpy.types.MaterialSlot], None]
+    material: bpy.types.Material,
+    slots: Union[List[bpy.types.MaterialSlot], None],
+    mesh_slots: Union[List[tuple], None] = None,
 ) -> Union[bpy.types.Material, None]:
     if material is None:
         return None
@@ -370,8 +374,11 @@ def apply_material(
         # template_copy.use_transparent_shadows = True
         apply_custom_properties(template_copy, copy_custom_properties(source_material))
 
-        # remapping every user at once is far cheaper than assigning slot by slot
-        if slots is None:
+        if mesh_slots is not None:
+            # user_remap scans every datablock in the file, so assign the known (mesh data, slot index) users instead
+            for mesh_data, slot_index in mesh_slots:
+                mesh_data.materials[slot_index] = template_copy
+        elif slots is None:
             source_material.user_remap(template_copy)
         else:
             for slot in slots:
@@ -385,8 +392,13 @@ def apply_material(
 
 
 @profile_function
-def map_mesh(material: bpy.types.Material, slots: Union[List[bpy.types.MaterialSlot], None], cache_directory: str):
-    material = apply_material(material, slots)
+def map_mesh(
+    material: bpy.types.Material,
+    slots: Union[List[bpy.types.MaterialSlot], None],
+    cache_directory: str,
+    mesh_slots: Union[List[tuple], None] = None,
+):
+    material = apply_material(material, slots, mesh_slots)
     if not material:
         return
 
@@ -399,6 +411,7 @@ def map_mesh(material: bpy.types.Material, slots: Union[List[bpy.types.MaterialS
     setGroupProperties(material)
     setColorAttributes(material)
     setColorTableRamps(material)
+    return material
 
 
 @profile_function
@@ -510,8 +523,11 @@ def setPngConfig(material: bpy.types.Material, cache_directory: str):
 
         # Unconfigured labels fall back to the TextureNodeConfig defaults
         config = resolve_config(label) or TextureNodeConfig()
-        image.colorspace_settings.name = config.colorSpace
-        image.alpha_mode = config.alphaMode
+        # images are shared between materials and each write costs time proportional to the file size, so skip no-ops
+        if image.colorspace_settings.name != config.colorSpace:
+            image.colorspace_settings.name = config.colorSpace
+        if image.alpha_mode != config.alphaMode:
+            image.alpha_mode = config.alphaMode
         node.interpolation = config.interpolation
         node.extension = config.extension
 
@@ -564,3 +580,18 @@ def setGroupProperties(material: bpy.types.Material):
                 mapping.apply(material, group_node)
             except Exception as e:
                 logger.exception("Error applying mapping for group %s: %s", group_name, e)
+
+
+def material_key(material: bpy.types.Material) -> str:
+    """Identifies imported materials that would map to the same Meddle material, the name without its duplicate suffix and the custom properties"""
+    props = {}
+    for key in material.keys():
+        value = material[key]
+        if hasattr(value, 'to_dict'):
+            value = value.to_dict()
+        elif hasattr(value, 'to_list'):
+            value = value.to_list()
+        props[key] = value
+
+    name = re.sub(r'\.\d{3}$', '', material.name)
+    return hashlib.md5(json.dumps([name, props], sort_keys=True, default=str).encode()).hexdigest()
