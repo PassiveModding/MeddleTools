@@ -177,3 +177,81 @@ def assign_collections(objects, context):
             layer_collection.exclude = True
 
     return len(layer_collections), len(template_collections)
+
+
+class MEDDLE_UL_layers(bpy.types.UIList):
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        row = layout.row(align=True)
+        row.prop(item, "hide_viewport", text="", emboss=False, icon='HIDE_ON' if item.hide_viewport else 'HIDE_OFF')
+        row.label(text=item.name)
+        info = item.get(LAYER_KEY)
+        file = info.get("file") if info is not None else None
+        if file:
+            row.label(text=str(file))
+
+
+class MEDDLE_OT_layers_visibility(bpy.types.Operator):
+    bl_idname = "meddle.layers_visibility"
+    bl_label = "Set Layer Visibility"
+    bl_description = "Show or hide every imported layer in the viewport"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    visible: bpy.props.BoolProperty(default=True)  # type: ignore
+
+    def execute(self, context):
+        root = find_layers_root()
+        if root is None:
+            return {'CANCELLED'}
+
+        for collection in root.children:
+            collection.hide_viewport = not self.visible
+
+        return {'FINISHED'}
+
+
+class MEDDLE_OT_layers_isolate(bpy.types.Operator):
+    bl_idname = "meddle.layers_isolate"
+    bl_label = "Isolate Layer"
+    bl_description = "Hide every layer except the selected one"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        root = find_layers_root()
+        return root is not None and 0 <= context.scene.meddle_settings.active_layer_index < len(root.children)
+
+    def execute(self, context):
+        root = find_layers_root()
+        active = root.children[context.scene.meddle_settings.active_layer_index]
+        for collection in root.children:
+            collection.hide_viewport = collection != active
+
+        return {'FINISHED'}
+
+
+class MEDDLE_PT_layers(bpy.types.Panel):
+    bl_idname = "OBJECT_PT_MeddleLayersPanel"
+    bl_parent_id = "OBJECT_PT_MeddlePanel"
+    bl_label = "Meddle Layers"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+
+    @classmethod
+    def poll(cls, context):
+        return find_layers_root() is not None
+
+    def draw(self, context):
+        layout = self.layout
+        root = find_layers_root()
+
+        row = layout.row(align=True)
+        row.operator(MEDDLE_OT_layers_visibility.bl_idname, text="Show All", icon='HIDE_OFF').visible = True
+        row.operator(MEDDLE_OT_layers_visibility.bl_idname, text="Hide All", icon='HIDE_ON').visible = False
+        row.operator(MEDDLE_OT_layers_isolate.bl_idname, text="Isolate", icon='RESTRICT_SELECT_OFF')
+
+        layout.template_list(
+            "MEDDLE_UL_layers", "", root, "children", context.scene.meddle_settings, "active_layer_index", rows=8
+        )
+
+
+classes = [MEDDLE_UL_layers, MEDDLE_OT_layers_visibility, MEDDLE_OT_layers_isolate, MEDDLE_PT_layers]

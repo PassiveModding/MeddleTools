@@ -194,6 +194,8 @@ def get_addon_preferences(context=None):
 
 
 class MeddleSettings(bpy.types.PropertyGroup):
+    active_layer_index: bpy.props.IntProperty(name="Active Layer", default=0)
+
     display_import_help: bpy.props.BoolProperty(
         name="Display Import Help",
         default=False,
