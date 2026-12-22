@@ -3,9 +3,6 @@ import importlib
 
 import bpy
 
-# selecting tens of thousands of objects makes the viewport crawl
-LARGE_IMPORT_NODES = 5000
-
 # the importer parents each mesh to a temporary object and deletes it again. Deleting an id costs time proportional to
 # every id in the file, so thousands of meshes turn quadratic. Vertex groups and shape keys live on the mesh, so one
 # temporary object can serve every mesh.
@@ -96,9 +93,6 @@ def fast_deselect():
     def select_imported_objects(gltf):
         for obj in list(bpy.context.view_layer.objects.selected):
             obj.select_set(False)
-
-        if len(gltf.vnodes) > LARGE_IMPORT_NODES:
-            return
 
         for vnode in gltf.vnodes.values():
             if vnode.type == vnode_module.VNode.Object:
