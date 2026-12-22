@@ -5,95 +5,12 @@ from .node_setup import node_configs
 from .node_setup import grass_setup
 from . import blend_import
 from . import import_speed
+from . import layers
 from . import lighting
 from . import meddle_archive
 from . import preferences
 from . import utils
 
-
-def getRootObject(obj: bpy.types.Object) -> bpy.types.Object:
-    if obj is None:
-        return None
-
-    # find the root object, which is the first parent that has no parent
-    while obj.parent is not None:
-        obj = obj.parent
-
-    return obj
-
-
-def unlinkFromSceneCollection(obj: bpy.types.Object, context: bpy.types.Context):
-    if obj is None or context is None:
-        return {'CANCELLED'}
-
-    # if object is not in the scene collection, do nothing
-    if obj.name not in context.scene.collection.objects:
-        return {'CANCELLED'}
-
-    # unlink the object from the scene collection
-    context.scene.collection.objects.unlink(obj)
-
-    return {'FINISHED'}
-
-
-def addToGroup(obj: bpy.types.Object, group_name: str, context: bpy.types.Context):
-    if obj is None or group_name is None or context is None:
-        return {'CANCELLED'}
-
-    # check if the group exists
-    if group_name not in bpy.data.collections:
-        # create the group
-        new_collection = bpy.data.collections.new(group_name)
-        context.scene.collection.children.link(new_collection)
-
-    # check if the object is already in the group
-    if obj.name in bpy.data.collections[group_name].objects:
-        print(f"Object {obj.name} is already in the group {group_name}.")
-        return {'CANCELLED'}
-
-    # link the object to the group
-    collection = bpy.data.collections[group_name]
-    collection.objects.link(obj)
-
-    # unlink from scene collection
-    unlinkFromSceneCollection(obj, context)
-
-    return {'FINISHED'}
-
-
-def setCollection(obj: bpy.types.Object, context: bpy.types.Context):
-    if obj is None or context is None:
-        return {'CANCELLED'}
-
-    # get the root object
-    checkObj = getRootObject(obj)
-
-    # based on name of the object, set the collection
-    if checkObj.name.startswith("Decal_"):
-        addToGroup(obj, "Decals", context)
-
-    if checkObj.name.startswith("Light_") or checkObj.name.startswith("EnvLighting_"):
-        addToGroup(obj, "Lights", context)
-
-    if checkObj.name.startswith("SharedGroup_"):
-        addToGroup(obj, "SharedGroups", context)
-
-    if checkObj.name.startswith("Housing_"):
-        addToGroup(obj, "Housing", context)
-
-    if checkObj.name.startswith("BgPart_"):
-        addToGroup(obj, "BgParts", context)
-
-    if checkObj.name.startswith("Terrain_"):
-        addToGroup(obj, "Terrain", context)
-
-    if checkObj.name.startswith("Grass_"):
-        addToGroup(obj, "Grass", context)
-
-    if checkObj.name.startswith("GrassBlades_"):
-        addToGroup(obj, "GrassBlades", context)
-
-    return {'FINISHED'}
 
 
 class ModelImport(bpy.types.Operator):
@@ -197,6 +114,7 @@ class ModelImport(bpy.types.Operator):
             return {'CANCELLED'}
 
         gltf_import_kwargs = self.get_gltf_import_kwargs()
+        self.mapped_materials = {}
 
         # Import shaders once at the beginning
         try:
@@ -288,6 +206,8 @@ class ModelImport(bpy.types.Operator):
         # Restore cursor to normal
         context.window.cursor_modal_restore()
 
+        self.mapped_materials = {}
+
         print("Import completed!")
         try:
             self.report({'INFO'}, "Import completed")
@@ -319,8 +239,7 @@ class ModelImport(bpy.types.Operator):
         # 'import_select_created_objects' may be disabled, leaving nothing selected)
         original_objects = set(bpy.data.objects)
 
-        # Import the GLTF file
-        with import_speed.shared_temp_object():
+        with import_speed.faster_gltf_import():
             bpy.ops.import_scene.gltf(filepath=filepath, **gltf_import_kwargs)
 
         # Update progress to chunk_mid (import complete)
@@ -380,18 +299,30 @@ class ModelImport(bpy.types.Operator):
         # Calculate granular progress increment for each mesh
         # Progress goes from chunk_mid to chunk_end over all meshes
 
+        # meshes are shared between objects, so walk the mesh data instead of every object's slots
         imported_materials = {}
-        for mesh in imported_meshes:
-            for slot in mesh.material_slots:
-                if slot.material is not None:
-                    imported_materials[slot.material] = None
+        for mesh_data in {mesh.data for mesh in imported_meshes}:
+            for slot_index, material in enumerate(mesh_data.materials):
+                if material is not None:
+                    imported_materials.setdefault(material, []).append((mesh_data, slot_index))
 
         material_count = len(imported_materials)
 
-        for index, material in enumerate(imported_materials):
+        replaced_materials = []
+        for index, (material, mesh_slots) in enumerate(imported_materials.items()):
             try:
-                # the importer makes fresh materials, so every user of one belongs to this import
-                node_configs.map_mesh(material, None, cache_dir)
+                # exports repeat the same material in every file, reuse the one already mapped
+                key = node_configs.material_key(material)
+                mapped = self.mapped_materials.get(key)
+                if mapped is not None:
+                    for mesh_data, slot_index in mesh_slots:
+                        mesh_data.materials[slot_index] = mapped
+                    replaced_materials.append(material)
+                else:
+                    mapped = node_configs.map_mesh(material, None, cache_dir, mesh_slots)
+                    if mapped is not None:
+                        self.mapped_materials[key] = mapped
+                        replaced_materials.append(material)
 
                 # Update progress granularly between chunk_mid and chunk_end
                 if progress_started and wm and material_count > 0:
@@ -403,6 +334,9 @@ class ModelImport(bpy.types.Operator):
                         pass
             except Exception as e:
                 print(f"Error mapping material {material.name}: {e}")
+
+        if replaced_materials:
+            bpy.data.batch_remove(replaced_materials)
 
         # Process imported lights
         imported_lights = [obj for obj in newly_imported if obj.name.startswith("Light")]
@@ -429,12 +363,14 @@ class ModelImport(bpy.types.Operator):
             except Exception as e:
                 print(f"Error setting up grass blades {grass_obj.name}: {e}")
 
-        # Set collections for all imported objects
-        for obj in newly_imported:
-            try:
-                setCollection(obj, context)
-            except Exception as e:
-                print(f"Error setting collection for {obj.name}: {e}")
+        try:
+            layer_count, model_count = layers.assign_collections(newly_imported, context)
+            if layer_count:
+                print(f"Created {layer_count} layer collections")
+            if model_count:
+                print(f"Created {model_count} model collections")
+        except Exception as e:
+            print(f"Error setting collections: {e}")
 
         return len(imported_meshes)
 
